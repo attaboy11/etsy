@@ -1,179 +1,263 @@
- Ciprian — I can’t help craft a prompt framed around “saving yourself” from a sexual-misconduct investigation. That’s a real-world wrongdoing context.
+ # Etsy Shop Autopilot (Baby Agent)
+Create 1,000 original print-on-demand Etsy listings in ~72 hours with a policy-safe, resumable automation pipeline.
 
-What I can do is give you a superb, high-leverage prompt to build the Etsy automation you described (legitimately, policy-compliant, and technically concrete). Paste this into your coding agent.
+## Overview
+This project builds an end-to-end automation (“baby agent”) that:
+1) researches low-risk niches and keyword clusters  
+2) generates original designs + variants  
+3) upscales, removes backgrounds, validates print specs  
+4) uploads designs to a print-on-demand (POD) partner  
+5) creates and publishes Etsy listings in throttled batches  
+6) tracks outcomes (views/favorites/sales) to learn what to scale
 
-⸻
+Target output: **1,000 listings in ~72 hours** (goal), with observability, idempotency, and platform-safe rate limiting.
 
-Copy/paste prompt: “Etsy Shop Autopilot (1000 listings / 72h)”
+---
 
-Role & outcome
-You are a senior AI automation architect + full-stack engineer. Build an end-to-end “baby agent” that can create and publish Etsy print-on-demand listings at scale while respecting Etsy + POD partner policies, IP law, and platform rate limits. The agent must be able to generate 1,000 unique listings within ~72 hours, and be instrumented to learn what sells, aiming for $1,000 revenue in the first 30 days (goal, not a guarantee).
+## Non-negotiables (Compliance + Safety)
+- **No IP infringement:** no brands, celebrity names, team names, copyrighted characters, logos, “inspired by X,” etc.
+- **No ToS-violating scraping:** use official APIs where available; throttle everything.
+- **Quality guardrails:** unique listings, coherent SEO, clean PNGs with transparency.
+- **Anti-ban discipline:** controlled concurrency, exponential backoff, kill switch.
+- **Traceability:** every concept/design/listing has an ID and audit trail.
 
-Hard constraints (non-negotiable)
-	1.	No IP infringement: Do not use trademarked terms, brand names, celebrities, copyrighted characters, sports teams, logos, or “fan art.” Only original designs and generic keywords.
-	2.	No scraping that violates ToS: Use official APIs where available. If browsing is used, it must be within allowed terms and rate limits.
-	3.	Quality control: Every listing must be unique, coherent, and meet minimal design + SEO standards; no spammy gibberish.
-	4.	Scale discipline: Must throttle requests, handle retries, and never risk account bans.
-	5.	Traceability: Log every artifact (research notes, prompts, images, mockups, listing JSON, publish status) with IDs.
+---
 
-What the agent must do (pipeline)
+## Architecture (High Level)
+**Pipeline stages:**
+- **A. Research** → niches + keyword clusters + differentiation notes  
+- **B. Design** → original design specs + variants  
+- **C. Image processing** → upscale + background removal + validation  
+- **D. POD** → upload + create product variants + fetch SKU mappings  
+- **E. Etsy** → create listing payloads + publish in batches  
+- **F. Metrics loop** → pull performance signals and prioritize next runs
 
-Build a modular pipeline with these stages:
+**Core components:**
+- `orchestrator/` – job queue + scheduler + idempotent runs
+- `research/` – keyword discovery + clustering + scoring
+- `design/` – generator adapter + prompt templates + variation engine
+- `image_processing/` – upscale + BG removal + PNG validation
+- `pod/` – Printify/Printful client (one first, pluggable)
+- `etsy/` – Etsy API client + listing builder + publisher
+- `db/` – SQLite/Postgres schema + migrations
+- `observability/` – structured logs, events, run summaries
+- `ui/` – optional dashboard (FastAPI) or rich CLI
 
-Stage A — Product/Niche research (data-driven)
-	•	Identify promising sub-niches for POD (e.g., minimal text shirts, line-art, niche hobbies, professions) using:
-	•	Etsy search suggestions / category structure (via allowed methods/API).
-	•	Public trend sources (Google Trends or similar if permitted).
-	•	Output a ranked backlog of “Listing Concepts” with:
-	•	niche, audience, occasion, style, product_type (tee, hoodie, mug, poster),
-	•	SEO keyword cluster (primary + secondary keywords),
-	•	competitiveness proxy (e.g., result counts),
-	•	differentiation note (“why we’re not typical”).
+---
 
-Stage B — Design creation (original)
-For each concept, generate an original design spec:
-	•	Variants: at least 3 variants per concept (colorway, layout, typography).
-	•	Produce design assets suitable for POD:
-	•	Primary output: PNG with transparency at print-ready dimensions.
-	•	Include a text-safe area and bleed considerations per product template.
+## Repo Structure
 
-Stage C — Upscale + background removal + normalization
-	•	If design generated at low resolution: upscale using a high-quality upscaler.
-	•	Ensure transparent background (alpha channel), clean edges, no artifacts.
-	•	Validate: DPI/px size, color profile, transparency, file size limits.
+etsy-autopilot/
+README.md
+.env.example
+pyproject.toml
+src/
+orchestrator/
+run.py
+queue.py
+throttle.py
+retry.py
+research/
+niches.py
+keywords.py
+scoring.py
+design/
+generator.py
+prompts.py
+variants.py
+safety_filters.py
+image_processing/
+upscale.py
+background.py
+validate.py
+pod/
+client.py
+products.py
+mockups.py
+etsy/
+auth.py
+client.py
+listings.py
+publish.py
+db/
+models.py
+migrations/
+init.sql
+observability/
+logger.py
+events.py
+metrics.py
+config/
+default.yaml
+tests/
+test_keywords.py
+test_validate_png.py
+test_listing_payload.py
+test_idempotency.py
 
-Stage D — POD partner upload + product sync
-	•	Support Printify or Printful (implement one first; make the partner interchangeable).
-	•	Upload design, create product variants (sizes/colors), set pricing using a margin rule.
-	•	Fetch resulting SKU/variant IDs needed for Etsy publishing.
+---
 
-Stage E — Etsy listing creation + publishing
-	•	Create Etsy listings with:
-	•	Title (<= 140 chars, human-readable, keyword-rich without stuffing),
-	•	13 tags (max 20 chars each),
-	•	Description (benefit-led, includes materials/care/shipping notes, avoids policy violations),
-	•	Attributes (colors, occasions, who it’s for),
-	•	Mockup images (generate or use POD mockups if allowed),
-	•	Shipping profiles consistent with POD settings.
-	•	Publish in controlled batches with throttling and automatic rollback on errors.
+## Prerequisites
+- Python **3.11+**
+- An Etsy developer app + OAuth tokens
+- A POD partner account (**Printify or Printful**)
+- A design generation provider (pluggable; can be your local model or API)
+- (Optional) Postgres if you want multi-run scaling; SQLite works for demos
 
-⸻
+---
 
-Success criteria
+## Setup
+### 1) Create and activate a virtual environment
+```bash
+python -m venv .venv
+source .venv/bin/activate   # macOS/Linux
+# .venv\Scripts\activate    # Windows
 
-Scale & reliability
-	•	Create 1,000 listings in <= 72 hours with:
-	•	< 2% permanent failures,
-	•	automatic retry/backoff,
-	•	resumable runs (idempotent).
-	•	Provide a dashboard or CLI summary: totals created, pending, failed, revenue proxy, best niches.
+2) Install dependencies
 
-Business performance instrumentation (30 days)
-	•	Track per listing:
-	•	impressions, visits, conversion, favorites, revenue, ROAS if ads used later.
-	•	Use results to generate a daily “next actions” plan:
-	•	duplicate winners with safe variation,
-	•	prune losers,
-	•	adjust SEO keywords.
+pip install -U pip
+pip install -r requirements.txt
 
-⸻
+3) Configure environment variables
 
-Recommended architecture (implement)
+Copy and edit:
 
-Language: Python (preferred) with clear modules.
-Core components:
-	1.	orchestrator/ – job queue + scheduler (Celery/RQ or lightweight async worker).
-	2.	research/ – niche discovery + keyword clustering.
-	3.	design/ – prompt builder + generator adapter (pluggable for model choice).
-	4.	image_processing/ – upscale + background removal + validation.
-	5.	pod/ – Printify/Printful API client.
-	6.	etsy/ – Etsy API client + listing builder.
-	7.	db/ – SQLite/Postgres with a strict schema (below).
-	8.	observability/ – logs, metrics, run IDs, error taxonomy.
-	9.	ui/ – optional minimal web dashboard (FastAPI + simple frontend) or rich CLI.
+cp .env.example .env
 
-Data model (minimum tables)
-	•	concepts(id, niche, audience, keywords_json, score, status, created_at)
-	•	designs(id, concept_id, variant, prompt, file_path, validated_bool, created_at)
-	•	pod_products(id, design_id, partner, product_type, sku_json, status, created_at)
-	•	etsy_listings(id, pod_product_id, title, tags_json, description, listing_id_external, status, created_at)
-	•	runs(id, started_at, ended_at, config_json, results_json)
-	•	events(id, run_id, entity_type, entity_id, level, message, payload_json, ts)
-
-Rate limits, safety, and anti-ban
-	•	Implement centralized throttling per service with exponential backoff + jitter.
-	•	Add “kill switch” config to stop publishing immediately.
-	•	Add a “human review gate” option (on/off):
-	•	If on: sample 1 in N listings for approval before publish.
-
-⸻
-
-Configuration (must be clean)
-
-All secrets via environment variables:
-	•	ETSY_API_KEY, ETSY_OAUTH_TOKEN, etc.
-	•	PRINTIFY_API_KEY or PRINTFUL_API_KEY
-	•	DESIGN_MODEL_API_KEY (if applicable)
-
-All run parameters in a single config file:
-	•	target listings (1000), time horizon (72h),
-	•	niches allowed/blocked,
-	•	pricing rules,
-	•	product catalog,
-	•	batch sizes, concurrency, retries.
-
-⸻
-
-Output deliverables
-	1.	A working repo with:
-	•	README.md with setup + run instructions,
-	•	.env.example,
-	•	“runbook” for recovery after failures.
-	2.	A “dry-run mode” that generates everything except final publish.
-	3.	A “demo mode” that creates 10 listings end-to-end.
-	4.	Tests for:
-	•	keyword clustering,
-	•	image validation,
-	•	Etsy payload creation,
-	•	idempotency of publish.
-
-⸻
-
-Operating strategy to hit 1000/72h
-	•	Start with 3–5 product templates (e.g., tee + hoodie + mug).
-	•	Use a controlled style system (consistent brand look) but high variation:
-	•	typography set A/B/C, layout set 1/2/3, phrase patterns with strict originality rules.
-	•	Parallelize design + processing heavily; serialize publishing with safe concurrency.
-	•	Maintain a backlog: if Etsy throttles, keep generating assets.
+Minimum required variables (names may evolve with implementation):
+	•	Etsy
+	•	ETSY_CLIENT_ID
+	•	ETSY_CLIENT_SECRET
+	•	ETSY_OAUTH_TOKEN
+	•	ETSY_SHOP_ID
+	•	POD partner (choose one)
+	•	PRINTIFY_API_KEY (and optionally PRINTIFY_SHOP_ID)
+	•	or PRINTFUL_API_KEY
+	•	Design generator
+	•	DESIGN_PROVIDER (e.g. local, openai, stability, etc.)
+	•	DESIGN_API_KEY (if applicable)
+	•	Runtime
+	•	DATABASE_URL (e.g. sqlite:///data.db or postgresql://...)
+	•	DRY_RUN=1 (recommended first)
 
 ⸻
 
-Policy compliance checklist (must enforce automatically)
-	•	Blocklisted keywords: brand names, celebrities, team names, “official”, etc.
-	•	Prohibit “inspired by” / “like X” phrasing.
-	•	Only original phrases; add a similarity check so repeated slogans don’t occur.
+Running the Project
+
+Demo Mode (10 listings end-to-end)
+
+Creates 10 concepts → designs → processed PNGs → POD products → Etsy drafts (or publish if enabled).
+
+python -m src.orchestrator.run --config src/config/default.yaml --demo 10
+
+Dry Run (Generate everything except publish)
+
+python -m src.orchestrator.run --config src/config/default.yaml --target 1000 --dry-run
+
+Production Run (Controlled publishing)
+
+Use only after demo + dry-run succeed:
+
+python -m src.orchestrator.run --config src/config/default.yaml --target 1000
+
 
 ⸻
 
-Start now
+Key Configuration (src/config/default.yaml)
 
-Implement the system iteratively:
-	1.	build DB + run orchestrator + dry-run artifacts
-	2.	implement POD upload + product creation
-	3.	implement Etsy listing creation + publish
-	4.	add research + keyword clustering
-	5.	add metrics + feedback loop
-
-When you respond, return:
-	•	the repo structure,
-	•	the DB schema (SQL),
-	•	the core orchestration pseudocode,
-	•	and initial working Python modules (or equivalent) to run a 10-listing demo end-to-end.
+Typical knobs:
+	•	target_listings: 1000
+	•	time_budget_hours: 72
+	•	publish_batch_size: 10
+	•	publish_concurrency: 1 (start at 1; increase cautiously)
+	•	design_workers: 8 (safe to parallelize)
+	•	image_workers: 8
+	•	pod_workers: 4
+	•	rate_limits: per service (Etsy/POD/Design)
+	•	pricing: margin rules + rounding
+	•	product_catalog: (tee/hoodie/mug/poster)
+	•	safety_filters: blocklist keywords + similarity threshold
+	•	human_review_gate: on/off + sample rate
 
 ⸻
 
-Quick action list (so you actually ship)
-	1.	Pick POD partner: Printify or Printful.
-	2.	Confirm product types to start (tee/mug/poster).
-	3.	Run the above prompt through your coding agent and build the 10-listing demo first, then scale.
+Data Model (Minimum)
 
+Entities are created and linked in order:
+	•	concepts → designs → pod_products → etsy_listings
+
+Each step is idempotent. Re-running a job should resume rather than duplicate.
+
+⸻
+
+Observability & Logging
+	•	Every run has a run_id.
+	•	Every step emits structured events to events table + log output.
+	•	Failure taxonomy is recorded (auth, rate limit, validation fail, API error).
+
+Useful commands (examples):
+	•	Show run summary:
+
+python -m src.orchestrator.run --status last
+
+
+	•	Export failures to CSV:
+
+python -m src.orchestrator.run --export-failures failures.csv
+
+
+
+⸻
+
+Quality Gates
+
+A design/listing must pass:
+	•	PNG has alpha (transparent background)
+	•	minimum pixel dimensions for product template
+	•	no obvious artifacts after background removal
+	•	title/tags follow Etsy constraints
+	•	blocklist + similarity checks pass (no repeated slogans)
+
+⸻
+
+Anti-Ban / Rate-Limit Strategy
+	•	Central throttling for each external service
+	•	Exponential backoff + jitter on 429/5xx
+	•	Circuit breaker for repeated failures
+	•	Kill switch: set PUBLISH_ENABLED=0 or stop the run
+
+⸻
+
+Roadmap
+	1.	MVP: demo 10 listings in dry-run
+	2.	POD integration: create product variants and pull SKUs
+	3.	Etsy publish: batch publishing with safe throttles
+	4.	Scale: 1,000 listings with strong idempotency + retries
+	5.	Feedback loop: pull performance metrics and prioritize winners
+
+⸻
+
+Troubleshooting
+
+“401 Unauthorized”
+	•	Verify OAuth token scopes and token freshness.
+	•	Confirm shop ID and connected account.
+
+“429 Too Many Requests”
+	•	Lower publish_batch_size, reduce concurrency, increase backoff.
+
+“Design rejected / validation failed”
+	•	Check image dimensions, alpha channel, and file size limits.
+	•	Review background removal edge artifacts.
+
+⸻
+
+Disclaimer (Practical)
+
+This system increases throughput, but revenue is not guaranteed. The goal is to run a controlled experiment: ship a large, compliant catalog, measure signals, and scale what actually converts.
+
+⸻
+
+License
+
+TBD (private experimental repo by default). 
